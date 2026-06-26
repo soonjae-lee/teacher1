@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>전자서명</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', sans-serif;
+  background: #f4f5f7; min-height: 100vh; padding-bottom: 40px;
+}
+
+.ledger-header {
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  color: #fff; padding: 20px 20px 24px;
+}
+.ledger-header .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.tag { font-size: 11px; background: rgba(255,255,255,.2); padding: 3px 10px; border-radius: 20px; }
+.status-dot { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.dot { width: 8px; height: 8px; background: #4ade80; border-radius: 50%; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+.ledger-header h1 { font-size: 20px; font-weight: 800; margin-bottom: 8px; }
+.ledger-header .meta { font-size: 13px; color: rgba(255,255,255,.8); display: flex; gap: 12px; flex-wrap: wrap; }
+
+.form-area { max-width: 500px; margin: 0 auto; padding: 20px; }
+.form-card { background: #fff; border-radius: 14px; padding: 20px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+
+.label { font-size: 13px; font-weight: 700; color: #374151; margin-bottom: 8px; display: block; }
+.label.req::after { content: ' *'; color: #ef4444; }
+.input {
+  width: 100%; padding: 12px 14px; border: 1.5px solid #e5e7eb;
+  border-radius: 10px; font-size: 16px; font-family: inherit;
+  background: #fafafa; transition: border-color .15s;
+}
+.input:focus { outline: none; border-color: #6d28d9; background: #fff; }
+
+.pos-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+}
+.pos-btn {
+  padding: 10px; border: 1.5px solid #e5e7eb; border-radius: 10px;
+  background: #fafafa; font-size: 14px; cursor: pointer;
+  text-align: center; transition: all .15s; font-family: inherit;
+}
+.pos-btn.active { background: #ede9fe; border-color: #7c3aed; color: #6d28d9; font-weight: 700; }
+
+.sig-area {
+  border: 2px dashed #d1d5db; border-radius: 12px;
+  background: #fafafa; position: relative; overflow: hidden;
+}
+canvas { display: block; width: 100%; touch-action: none; }
+.sig-placeholder {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  text-align: center; color: #bbb; pointer-events: none;
+}
+.sig-placeholder p { font-size: 14px; margin-top: 6px; }
+.clear-btn {
+  position: absolute; top: 10px; right: 10px;
+  background: #fff; border: 1px solid #fca5a5; color: #ef4444;
+  border-radius: 8px; padding: 5px 12px; font-size: 12px; cursor: pointer;
+}
+
+.amount-group { display: none; }
+
+.submit-btn {
+  width: 100%; padding: 16px; border: none; border-radius: 14px;
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  color: #fff; font-size: 17px; font-weight: 700; cursor: pointer;
+  font-family: inherit; transition: opacity .15s;
+}
+.submit-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+.notice {
+  text-align: center; font-size: 12px; color: #9ca3af; margin-top: 12px;
+  line-height: 1.6;
+}
+
+.success-screen {
+  display: none; text-align: center;
+  background: #fff; border-radius: 16px; padding: 40px 20px; margin: 20px;
+  box-shadow: 0 4px 20px rgba(0,0,0,.08);
+}
+.success-icon { font-size: 60px; margin-bottom: 16px; }
+.success-screen h2 { font-size: 22px; font-weight: 800; margin-bottom: 8px; color: #1a1a2e; }
+.success-screen p { font-size: 14px; color: #666; }
+.success-sig { max-width: 200px; margin: 16px auto; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px; }
+
+.error-screen {
+  text-align: center; padding: 60px 20px; color: #888;
+}
+.error-screen h2 { font-size: 18px; margin-bottom: 8px; color: #374151; }
+</style>
+</head>
+<body>
+
+<div id="error-screen" class="error-screen" style="display:none">
+  <div style="font-size:48px">⚠️</div>
+  <h2>대장을 찾을 수 없습니다</h2>
+  <p>QR코드를 다시 스캔하거나 관리자에게 문의해 주세요.</p>
+</div>
+
+<div id="sign-screen" style="display:none">
+  <div class="ledger-header">
+    <div class="top">
+      <span class="tag" id="type-tag">교직원 모바일 연수등록</span>
+      <span class="status-dot"><span class="dot"></span>보안서명 대기중</span>
+    </div>
+    <h1 id="ledger-title"></h1>
+    <div class="meta">
+      <span>📅 <span id="ledger-date"></span></span>
+      <span>📍 <span id="ledger-location"></span></span>
+      <span>👤 <span id="ledger-manager"></span></span>
+    </div>
+  </div>
+
+  <div class="form-area">
+    <div id="notes-box" style="display:none; background:#ede9fe; border-radius:12px; padding:12px 16px; margin-bottom:14px; font-size:13px; color:#5b21b6; line-height:1.6"></div>
+
+    <div class="form-card">
+      <label class="label req">성명</label>
+      <input class="input" id="input-name" type="text" placeholder="예) 홍길동" maxlength="20">
+    </div>
+
+    <div class="form-card">
+      <label class="label req">소속 학교 (학교명)</label>
+      <input class="input" id="input-school" type="text" placeholder="예) 한국고등학교" maxlength="40">
+    </div>
+
+    <div class="form-card">
+      <label class="label req">직위</label>
+      <div class="pos-grid" id="pos-grid"></div>
+    </div>
+
+    <div class="form-card amount-group" id="amount-group">
+      <label class="label">수령 금액 <small style="color:#9ca3af;font-weight:400">(미리 설정되지 않은 경우)</small></label>
+      <input class="input" id="input-amount" type="text" placeholder="예) 10,000원">
+    </div>
+
+    <div class="form-card">
+      <label class="label req">전자서명</label>
+      <p style="font-size:12px;color:#9ca3af;margin-bottom:8px">🖊 마우스나 손가락을 사용하여 서명해 주세요</p>
+      <div class="sig-area" id="sig-area">
+        <canvas id="sig-canvas" height="160"></canvas>
+        <div class="sig-placeholder" id="sig-placeholder">
+          <span style="font-size:32px">✍️</span>
+          <p>서명란 (Signature)<br><small>정자 또는 일반 서명체 가능</small></p>
+        </div>
+        <button class="clear-btn" onclick="clearSig()">↺ 다시 그리기</button>
+      </div>
+    </div>
+
+    <button class="submit-btn" id="submit-btn" onclick="submitSign()">→ 서명 등록 완료</button>
+    <p class="notice">교육인적자원부 및 시도 교육청 기준 안전 보관용 로그를 지원하며,<br>작성 완료 시 소라기 프린트 대장에 자동으로 서명이 반영됩니다.</p>
+  </div>
+</div>
+
+<div id="success-screen" class="success-screen">
+  <div class="success-icon">✅</div>
+  <h2>서명이 등록되었습니다!</h2>
+  <p id="success-name"></p>
+  <img id="success-sig" class="success-sig" alt="서명">
+  <p style="margin-top:16px;font-size:13px;color:#9ca3af">이 창을 닫아도 됩니다.</p>
+</div>
+
+<script>
+let ledgerId = null;
+let ledger = null;
+let selectedPos = '';
+let sigCanvas, sigCtx, isDrawing = false, hasSig = false;
+
+async function init() {
+  const params = new URLSearchParams(location.search);
+  ledgerId = params.get('id');
+  if (!ledgerId) { showError(); return; }
+
+  try {
+    const [ledgerRes, settingsRes] = await Promise.all([
+      fetch(`/api/ledgers/${ledgerId}`),
+      fetch('/api/settings')
+    ]);
+    if (!ledgerRes.ok) { showError(); return; }
+    ledger = await ledgerRes.json();
+    const settings = await settingsRes.json();
+
+    document.title = ledger.title + ' - 전자서명';
+
+    const typeLabel = ledger.type === 'receipt' ? '상품수령 확인' : '교직원 모바일 연수등록';
+    document.getElementById('type-tag').textContent = typeLabel;
+    document.getElementById('ledger-title').textContent = ledger.title;
+    document.getElementById('ledger-date').textContent = ledger.date + ' ' + (ledger.timeRange || '');
+    document.getElementById('ledger-location').textContent = (ledger.location || '') + (ledger.manager ? ' • ' + ledger.manager : '');
+    document.getElementById('ledger-manager').textContent = '';
+
+    if (ledger.notes) {
+      const nb = document.getElementById('notes-box');
+      nb.textContent = '📌 ' + ledger.notes;
+      nb.style.display = 'block';
+    }
+
+    // 금액란 (receipt + 기본금액 없을 때)
+    if (ledger.type === 'receipt' && !ledger.defaultAmount) {
+      document.getElementById('amount-group').style.display = '';
+    }
+
+    // 직위 버튼
+    const positions = settings.positionOptions || ['교장','교감','부장교사','교사','교육실무사','주무관','기타'];
+    const grid = document.getElementById('pos-grid');
+    grid.innerHTML = positions.map(p =>
+      `<button class="pos-btn" onclick="selectPos(this,'${p}')">${p}</button>`
+    ).join('');
+
+    initCanvas();
+    document.getElementById('sign-screen').style.display = 'block';
+
+  } catch(e) { showError(); }
+}
+
+function showError() {
+  document.getElementById('error-screen').style.display = 'block';
+}
+
+function selectPos(btn, pos) {
+  selectedPos = pos;
+  document.querySelectorAll('.pos-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// ── 서명 캔버스 ──
+function initCanvas() {
+  sigCanvas = document.getElementById('sig-canvas');
+  sigCtx = sigCanvas.getContext('2d');
+
+  function resize() {
+    const w = sigCanvas.parentElement.clientWidth;
+    sigCanvas.width = w;
+    sigCanvas.height = 160;
+    sigCtx.strokeStyle = '#1a1a2e';
+    sigCtx.lineWidth = 2.5;
+    sigCtx.lineCap = 'round';
+    sigCtx.lineJoin = 'round';
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  function getPos(e) {
+    const rect = sigCanvas.getBoundingClientRect();
+    const scaleX = sigCanvas.width / rect.width;
+    const scaleY = sigCanvas.height / rect.height;
+    if (e.touches) {
+      return { x: (e.touches[0].clientX - rect.left) * scaleX, y: (e.touches[0].clientY - rect.top) * scaleY };
+    }
+    return { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
+  }
+
+  function start(e) {
+    e.preventDefault();
+    isDrawing = true;
+    const p = getPos(e);
+    sigCtx.beginPath();
+    sigCtx.moveTo(p.x, p.y);
+    document.getElementById('sig-placeholder').style.display = 'none';
+  }
+  function draw(e) {
+    if (!isDrawing) return;
+    e.preventDefault();
+    const p = getPos(e);
+    sigCtx.lineTo(p.x, p.y);
+    sigCtx.stroke();
+    hasSig = true;
+  }
+  function end(e) { isDrawing = false; }
+
+  sigCanvas.addEventListener('mousedown', start);
+  sigCanvas.addEventListener('mousemove', draw);
+  sigCanvas.addEventListener('mouseup', end);
+  sigCanvas.addEventListener('mouseleave', end);
+  sigCanvas.addEventListener('touchstart', start, { passive: false });
+  sigCanvas.addEventListener('touchmove', draw, { passive: false });
+  sigCanvas.addEventListener('touchend', end);
+}
+
+function clearSig() {
+  sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+  hasSig = false;
+  document.getElementById('sig-placeholder').style.display = 'block';
+}
+
+// ── 제출 ──
+async function submitSign() {
+  const name = document.getElementById('input-name').value.trim();
+  const school = document.getElementById('input-school').value.trim();
+
+  if (!name) { alert('성명을 입력해 주세요.'); return; }
+  if (!school) { alert('소속 학교를 입력해 주세요.'); return; }
+  if (!selectedPos) { alert('직위를 선택해 주세요.'); return; }
+  if (!hasSig) { alert('서명을 해 주세요.'); return; }
+
+  const btn = document.getElementById('submit-btn');
+  btn.disabled = true;
+  btn.textContent = '등록 중...';
+
+  const sigData = sigCanvas.toDataURL('image/png');
+  const amount = ledger.defaultAmount || document.getElementById('input-amount')?.value.trim() || '';
+
+  try {
+    const res = await fetch(`/api/ledgers/${ledgerId}/sign`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, school, position: selectedPos, amount, signatureData: sigData })
+    });
+    if (!res.ok) throw new Error('서버 오류');
+
+    document.getElementById('sign-screen').style.display = 'none';
+    const ss = document.getElementById('success-screen');
+    ss.style.display = 'block';
+    document.getElementById('success-name').textContent = `${school} ${selectedPos} ${name} 님`;
+    document.getElementById('success-sig').src = sigData;
+
+  } catch(e) {
+    alert('등록에 실패했습니다. 다시 시도해 주세요.');
+    btn.disabled = false;
+    btn.textContent = '→ 서명 등록 완료';
+  }
+}
+
+init();
+</script>
+</body>
+</html>

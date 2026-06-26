@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>전자서명 시스템</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<!-- 헤더 -->
+<header class="header" id="main-header">
+  <div class="header-left">
+    <div class="logo-box">🏫</div>
+    <div>
+      <h1 id="header-title">연수 전자서명 시스템</h1>
+      <p id="header-subtitle">로딩 중...</p>
+    </div>
+    <span class="version-badge">v1.0</span>
+  </div>
+  <div class="header-right">
+    <button class="btn btn-outline" onclick="openSettings()">⚙️ 설정</button>
+    <button class="btn btn-primary" onclick="openCreateModal()">+ 신규 장부 개설</button>
+    <button class="btn btn-icon" onclick="loadDashboard()" title="새로고침">↻</button>
+  </div>
+</header>
+
+<!-- 메인 콘텐츠 -->
+<main class="main" id="page-dashboard">
+
+  <!-- 통계 카드 -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-label">누적 개설 대장</div>
+      <div class="stat-value" id="stat-total">0</div>
+      <div class="stat-icon">📚</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">누적 서명 수령자</div>
+      <div class="stat-value" id="stat-sigs">0</div>
+      <div class="stat-icon">👥</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">오늘 등록 건수</div>
+      <div class="stat-value" id="stat-today">0</div>
+      <div class="stat-icon">📱</div>
+    </div>
+  </div>
+
+  <!-- 대장 목록 -->
+  <div class="section-header">
+    <h2>대장 목록 <span class="count-badge" id="ledger-count">총 0개</span></h2>
+    <button class="btn btn-sm btn-outline" onclick="loadDashboard()">↻ 목록 동기화</button>
+  </div>
+
+  <div class="ledger-grid" id="ledger-list">
+    <div class="empty-state">대장이 없습니다. 신규 장부를 개설해 주세요.</div>
+  </div>
+</main>
+
+<!-- ======================== 모달들 ======================== -->
+
+<!-- 신규 대장 개설 모달 -->
+<div class="modal-overlay" id="modal-create" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <h2>+ 신규 장부 개설</h2>
+        <p>연수 등록부 또는 상품 수령 확인 대장을 새로 만듭니다.</p>
+      </div>
+      <button class="modal-close" onclick="closeModal('modal-create')">✕</button>
+    </div>
+    <div class="modal-body">
+      <!-- 유형 선택 -->
+      <div class="form-group">
+        <label class="form-label required">장부 유형</label>
+        <div class="type-select-grid">
+          <label class="type-card" id="type-training">
+            <input type="radio" name="ledger-type" value="training" checked onchange="onTypeChange()">
+            <div class="type-icon">📋</div>
+            <div class="type-title">연수 등록부</div>
+            <div class="type-desc">교사 연수 참석 및 서명 등록</div>
+          </label>
+          <label class="type-card" id="type-receipt">
+            <input type="radio" name="ledger-type" value="receipt" onchange="onTypeChange()">
+            <div class="type-icon">🎁</div>
+            <div class="type-title">상품 수령 확인 대장</div>
+            <div class="type-desc">상품·물품 수령 확인 및 서명</div>
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label required" id="label-title">연수명</label>
+        <input type="text" class="form-input" id="input-title" placeholder="예) 2026학년도 1학기 교직원 연수">
+        <div class="chip-group" id="title-presets"></div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">설명</label>
+        <input type="text" class="form-input" id="input-description" placeholder="간단한 설명을 입력하세요">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label required">날짜</label>
+          <input type="date" class="form-input" id="input-date">
+        </div>
+        <div class="form-group">
+          <label class="form-label required">시간</label>
+          <input type="text" class="form-input" id="input-time" placeholder="예) 15:30 ~ 16:30">
+          <div class="chip-group" id="time-presets"></div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">장소</label>
+          <input type="text" class="form-input" id="input-location" placeholder="예) 시청각실">
+          <div class="chip-group" id="location-presets"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">담당자/부서</label>
+          <input type="text" class="form-input" id="input-manager" placeholder="예) 정보복지부">
+          <div class="chip-group" id="manager-presets"></div>
+        </div>
+      </div>
+
+      <!-- 수령금액 (상품수령 시만 표시) -->
+      <div class="form-group" id="amount-group" style="display:none">
+        <label class="form-label">수령 금액 (선택)</label>
+        <input type="text" class="form-input" id="input-amount" placeholder="예) 10,000원 (비워두면 서명자가 직접 입력)">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">세부 안내 사항</label>
+        <textarea class="form-input form-textarea" id="input-notes" placeholder="대상인원 제한 및 개별 수취 시 대리인 수령 등 세부 공지내용을 적어주세요."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-create')">취소</button>
+      <button class="btn btn-primary" onclick="createLedger()">장부 개설 완료</button>
+    </div>
+  </div>
+</div>
+
+<!-- 대장 상세 모달 -->
+<div class="modal-overlay" id="modal-detail" style="display:none">
+  <div class="modal modal-xl">
+    <div class="modal-header">
+      <div>
+        <h2 id="detail-type-label">연수 등록부</h2>
+        <p id="detail-title-label"></p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn btn-sm btn-outline" onclick="exportCSV()">📊 CSV 내보내기</button>
+        <button class="btn btn-sm btn-primary" onclick="printLedger()">🖨️ A4 인쇄</button>
+        <button class="modal-close" onclick="closeModal('modal-detail')">✕</button>
+      </div>
+    </div>
+    <div class="modal-body" id="detail-body">
+      <!-- 동적 생성 -->
+    </div>
+  </div>
+</div>
+
+<!-- QR 코드 모달 -->
+<div class="modal-overlay" id="modal-qr" style="display:none">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <div>
+        <p class="badge-blue">접속용 QR코드 발급</p>
+        <h2 id="qr-title">QR 코드</h2>
+      </div>
+      <button class="modal-close" onclick="closeModal('modal-qr')">✕</button>
+    </div>
+    <div class="modal-body" style="text-align:center">
+      <div id="qrcode-container" style="display:inline-block;padding:16px;background:#fff;border-radius:12px;margin-bottom:16px"></div>
+      <p style="color:#666;font-size:13px;margin-bottom:16px">📱 스마트폰 기본 카메라 앱으로 스캔하세요</p>
+      <div class="url-copy-box">
+        <span id="qr-url-display"></span>
+        <button class="btn btn-sm btn-outline" onclick="copyQrUrl()">복사</button>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="goToDetail()">기록부 보러가기</button>
+      <button class="btn btn-primary" onclick="closeModal('modal-qr')">닫기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 설정 모달 -->
+<div class="modal-overlay" id="modal-settings" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <h2>⚙️ 시스템 설정</h2>
+        <p>기관명, 타이틀, 옵션 등을 변경합니다.</p>
+      </div>
+      <button class="modal-close" onclick="closeModal('modal-settings')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="settings-section">
+        <h3>기본 정보</h3>
+        <div class="form-group">
+          <label class="form-label">기관명 (학교명)</label>
+          <input type="text" class="form-input" id="set-institution" placeholder="예) 한백고등학교">
+        </div>
+        <div class="form-group">
+          <label class="form-label">시스템 타이틀</label>
+          <input type="text" class="form-input" id="set-title" placeholder="예) 연수 & 상품수령 전자서명 시스템">
+        </div>
+        <div class="form-group">
+          <label class="form-label">부제 설명</label>
+          <input type="text" class="form-input" id="set-subtitle" placeholder="시스템 설명">
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3>직위 옵션 <small>(쉼표로 구분)</small></h3>
+        <textarea class="form-input form-textarea" id="set-positions" rows="2"></textarea>
+      </div>
+
+      <div class="settings-section">
+        <h3>장소 빠른선택 <small>(쉼표로 구분)</small></h3>
+        <input type="text" class="form-input" id="set-locations">
+      </div>
+
+      <div class="settings-section">
+        <h3>시간 빠른선택 <small>(쉼표로 구분)</small></h3>
+        <input type="text" class="form-input" id="set-times">
+      </div>
+
+      <div class="settings-section">
+        <h3>담당 부서 빠른선택 <small>(쉼표로 구분)</small></h3>
+        <input type="text" class="form-input" id="set-managers">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-settings')">취소</button>
+      <button class="btn btn-primary" onclick="saveSettings()">설정 저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 인쇄용 숨김 영역 -->
+<div id="print-area" style="display:none"></div>
+
+<script src="/js/app.js"></script>
+</body>
+</html>
